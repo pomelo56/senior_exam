@@ -520,65 +520,29 @@ function renderHome(){
   const hasBio=diag&&diag.bio&&!diag.skipped;
   if(hasGeo||hasBio){
     levelCard.style.display='block';
-    const geoInfo=hasGeo?getLevelInfo(diag.geo):null;
-    const bioInfo=hasBio?getLevelInfo(diag.bio):null;
     let html='<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">';
-    if(hasGeo){
-      html+=`<div style="text-align:center;padding:12px;background:${geoInfo.bg};border-radius:8px">
-        <div style="font-size:24px;margin-bottom:4px">${geoInfo.icon}</div>
-        <div style="font-size:13px;color:var(--gray)">地理</div>
-        <div style="font-size:15px;font-weight:600;color:${geoInfo.color};margin:4px 0">${geoInfo.name}</div>
-        <div style="font-size:12px;color:var(--gray)">能力分 ${diag.geoScore||'--'}</div>
-      </div>`;
-    } else {
-      html+=`<div style="text-align:center;padding:12px;background:#f5f5f5;border-radius:8px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px">
-        <div style="font-size:24px">🌍</div>
-        <div style="font-size:13px;color:var(--gray)">地理</div>
-        <button class="btn btn-sm" onclick="startDiagnostic('geo')" style="font-size:12px;padding:4px 12px;background:#e3f2fd;color:#1565c0;border:1px solid #90caf9">去诊断</button>
-      </div>`;
-    }
-    if(hasBio){
-      html+=`<div style="text-align:center;padding:12px;background:${bioInfo.bg};border-radius:8px">
-        <div style="font-size:24px;margin-bottom:4px">${bioInfo.icon}</div>
-        <div style="font-size:13px;color:var(--gray)">生物</div>
-        <div style="font-size:15px;font-weight:600;color:${bioInfo.color};margin:4px 0">${bioInfo.name}</div>
-        <div style="font-size:12px;color:var(--gray)">能力分 ${diag.bioScore||'--'}</div>
-      </div>`;
-    } else {
-      html+=`<div style="text-align:center;padding:12px;background:#f5f5f5;border-radius:8px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px">
-        <div style="font-size:24px">🧬</div>
-        <div style="font-size:13px;color:var(--gray)">生物</div>
-        <button class="btn btn-sm" onclick="startDiagnostic('bio')" style="font-size:12px;padding:4px 12px;background:#e8f5e9;color:#2e7d32;border:1px solid #a5d6a7">去诊断</button>
-      </div>`;
-    }
+    html+=renderSubjectLevelCard('geo',diag);
+    html+=renderSubjectLevelCard('bio',diag);
     html+='</div>';
     document.getElementById('levelContent').innerHTML=html;
   } else if(diag&&diag.skipped){
-    // Check for unfinished diagnostic progress
     const saved=data.diagnosticProgress;
     const hasProg=saved&&saved.answers&&Object.keys(saved.answers).length>0;
-    const subjLabel=hasProg?(saved.subject==='geo'?'地理':'生物'):'';
+    const subjLabel=hasProg?getSubjectLabel(saved.subject):'';
     levelCard.style.display='block';
     document.getElementById('levelContent').innerHTML=`
       <div style="text-align:center;padding:12px">
         <div style="font-size:14px;color:var(--gray);margin-bottom:8px">${hasProg?subjLabel+'诊断未完成':'尚未进行能力诊断'}</div>
         ${hasProg?`<button class="btn btn-primary btn-sm" onclick="startDiagnostic()" style="background:var(--success)">继续${subjLabel}诊断</button>
         <div style="margin-top:6px"><button class="btn btn-outline btn-sm" onclick="clearDiagnosticProgress();renderHome()">放弃进度</button></div>`
-        :`<div style="display:flex;gap:8px;justify-content:center">
-          <button class="btn btn-sm" onclick="startDiagnostic('geo')" style="background:#e3f2fd;color:#1565c0;border:1px solid #90caf9">🌍 地理诊断</button>
-          <button class="btn btn-sm" onclick="startDiagnostic('bio')" style="background:#e8f5e9;color:#2e7d32;border:1px solid #a5d6a7">🧬 生物诊断</button>
-        </div>`}
+        :renderDiagnosticEntryButtons()}
       </div>`;
   } else {
-    // No diagnostic data at all - show entry buttons
     levelCard.style.display='block';
     document.getElementById('levelContent').innerHTML=`
       <div style="text-align:center;padding:12px">
         <div style="font-size:14px;color:var(--gray);margin-bottom:8px">尚未进行能力诊断</div>
-        <div style="display:flex;gap:8px;justify-content:center">
-          <button class="btn btn-sm" onclick="startDiagnostic('geo')" style="background:#e3f2fd;color:#1565c0;border:1px solid #90caf9">🌍 地理诊断</button>
-          <button class="btn btn-sm" onclick="startDiagnostic('bio')" style="background:#e8f5e9;color:#2e7d32;border:1px solid #a5d6a7">🧬 生物诊断</button>
-        </div>
+        ${renderDiagnosticEntryButtons()}
       </div>`;
   }
   // Streak
@@ -724,14 +688,10 @@ function startQuiz(mode){
     });
     // If difficulty is 'all', use level-based distribution
     if(f.difficulty==='all'){
-      const diag=getDiagnosticData();
       const subject=f.subject||'地理';
-      const level=diag?(diag[subject==='地理'?'geo':'bio']||'intermediate'):'intermediate';
+      const level=getLevelForSubject(subject);
       const dist=getLevelInfo(level).diffDist;
-      const simple=shuffleArray([...pool.filter(q=>q.difficulty==='简单')]).slice(0,Math.ceil(pool.length*dist.simple/100));
-      const normal=shuffleArray([...pool.filter(q=>q.difficulty==='一般')]).slice(0,Math.ceil(pool.length*dist.normal/100));
-      const hard=shuffleArray([...pool.filter(q=>q.difficulty==='挑战')]).slice(0,Math.ceil(pool.length*dist.challenge/100));
-      questions=shuffleArray([...simple,...normal,...hard]);
+      questions=pickQuestionsByDifficulty(pool,pool.length,dist);
     } else {
       questions=pool.filter(q=>q.difficulty===f.difficulty);
       questions=shuffleArray([...questions]);
@@ -815,14 +775,9 @@ function renderQuizQuestion(){
 function selectAnswer(qid,letter){
   if(state.quizAnswers[qid])return;
   const q=state.quizQuestions.find(x=>x.id===qid);
-  const correctAnswers=q.type==='multi'?q.answer:[q.answer];
-  const isCorrect=correctAnswers.includes(letter)&&(correctAnswers.length===1);
   state.quizAnswers[qid]=letter;
-  const data=loadData();
-  data.answerRecords.push({questionId:qid,userAnswer:letter,isCorrect,timestamp:Date.now(),mode:state.quizMode});
-  recordStudyDay();
-  saveData(data);
-  if(state.quizMode==='diagnostic')saveDiagnosticProgress();
+  const isCorrect=isAnswerCorrect(q,letter);
+  recordAnswer(qid,letter,isCorrect);
   renderQuizQuestion();
 }
 
@@ -852,17 +807,10 @@ function toggleMultiSelect(qid,letter){
 function confirmMultiSelect(qid){
   if(!state.quizMultiSelected||state.quizMultiSelected.length===0)return;
   const q=state.quizQuestions.find(x=>x.id===qid);
-  const correctAnswers=q.answer;
-  const userAnswers=[...state.quizMultiSelected].sort();
-  const correctSorted=[...correctAnswers].sort();
-  const isCorrect=userAnswers.length===correctSorted.length&&userAnswers.every((a,i)=>a===correctSorted[i]);
   state.quizAnswers[qid]=state.quizMultiSelected;
+  const isCorrect=isAnswerCorrect(q,state.quizMultiSelected);
   state.quizMultiSelected=null;
-  const data=loadData();
-  data.answerRecords.push({questionId:qid,userAnswer:state.quizAnswers[qid],isCorrect,timestamp:Date.now(),mode:state.quizMode});
-  recordStudyDay();
-  saveData(data);
-  if(state.quizMode==='diagnostic')saveDiagnosticProgress();
+  recordAnswer(qid,state.quizAnswers[qid],isCorrect);
   renderQuizQuestion();
 }
 
@@ -906,16 +854,7 @@ function finishQuiz(){
   state.quizQuestions.forEach(q=>{
     const ans=state.quizAnswers[q.id];
     if(!ans)return;
-    let isRight=false;
-    if(q.type==='multi'){
-      const ua=(Array.isArray(ans)?ans:[ans]).sort();
-      const ca=[...q.answer].sort();
-      isRight=ua.length===ca.length&&ua.every((a,i)=>a===ca[i]);
-    } else {
-      const ua=Array.isArray(ans)?ans[0]:ans;
-      isRight=ua===q.answer;
-    }
-    if(isRight)correctCount++;
+    if(isAnswerCorrect(q,ans))correctCount++;
     else wrongList.push(q);
   });
   const unanswered=total-correctCount-wrongList.length;
@@ -1013,15 +952,10 @@ function renderExamSelect(){
 function startMockExam(type){
   state.mockType=type;
   let questions=[];
-  const diag=getDiagnosticData();
-  // Helper: pick questions based on level
   const pickByLevel=(pool,n,subject)=>{
-    const level=diag?(diag[subject==='地理'?'geo':'bio']||'intermediate'):'intermediate';
+    const level=getLevelForSubject(subject);
     const dist=getLevelInfo(level).diffDist;
-    const simple=shuffleArray([...pool.filter(q=>q.difficulty==='简单')]).slice(0,Math.ceil(n*dist.simple/100));
-    const normal=shuffleArray([...pool.filter(q=>q.difficulty==='一般')]).slice(0,Math.ceil(n*dist.normal/100));
-    const hard=shuffleArray([...pool.filter(q=>q.difficulty==='挑战')]).slice(0,Math.ceil(n*dist.challenge/100));
-    return shuffleArray([...simple,...normal,...hard]).slice(0,n);
+    return pickQuestionsByDifficulty(pool,n,dist);
   };
   if(type==='geo'){
     questions=pickByLevel(ALL_QUESTIONS.filter(q=>q.subject==='地理'),25,'地理');
@@ -1041,7 +975,8 @@ function startMockExam(type){
   }
   state.quizQuestions=questions;
   state.mockStartTime=Date.now();
-  showModal('开始考试',`即将开始${type==='geo'?'地理':type==='bio'?'生物':'综合'}模拟考试\n共${questions.length}题，限时${Math.floor(state.mockTimeLeft/60)}分钟\n\n请确保你有充足的时间完成考试。`,[
+  const examLabel=type==='all'?'综合':getSubjectLabel(type);
+  showModal('开始考试',`即将开始${examLabel}模拟考试\n共${questions.length}题，限时${Math.floor(state.mockTimeLeft/60)}分钟\n\n请确保你有充足的时间完成考试。`,[
     {text:'取消',action:()=>{switchPage('exam');}},
     {text:'开始',action:()=>{hideModal();startQuiz('mock');},cls:'btn-primary'}
   ]);
@@ -1198,31 +1133,13 @@ function renderProfile(){
   const hasGeo=diag&&diag.geo&&!diag.skipped;
   const hasBio=diag&&diag.bio&&!diag.skipped;
   if(hasGeo||hasBio){
-    const geoInfo=hasGeo?getLevelInfo(diag.geo):null;
-    const bioInfo=hasBio?getLevelInfo(diag.bio):null;
     html+=`<div class="card"><div class="card-title" style="justify-content:space-between">
       <span style="display:flex;align-items:center;gap:8px">&#127942; 能力等级</span>
       <span style="font-size:12px;color:var(--primary);cursor:pointer" onclick="retakeDiagnostic()">重新诊断</span>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-      ${hasGeo?`<div style="text-align:center;padding:12px;background:${geoInfo.bg};border-radius:8px">
-        <div style="font-size:13px;color:var(--gray)">地理</div>
-        <span class="level-badge ${geoInfo.cls}" style="margin:6px 0">${geoInfo.icon} ${geoInfo.name}</span>
-        <div style="font-size:12px;color:var(--gray)">能力分 ${diag.geoScore||'--'} | 正确率 ${diag.geoRate!=null?diag.geoRate+'%':'--'}</div>
-      </div>`:`<div style="text-align:center;padding:12px;background:#f5f5f5;border-radius:8px">
-        <div style="font-size:13px;color:var(--gray)">地理</div>
-        <div style="font-size:14px;color:#999;margin:6px 0">未诊断</div>
-        <button class="btn btn-sm" onclick="startDiagnostic('geo')" style="font-size:11px;padding:2px 10px;background:#e3f2fd;color:#1565c0;border:1px solid #90caf9">去诊断</button>
-      </div>`}
-      ${hasBio?`<div style="text-align:center;padding:12px;background:${bioInfo.bg};border-radius:8px">
-        <div style="font-size:13px;color:var(--gray)">生物</div>
-        <span class="level-badge ${bioInfo.cls}" style="margin:6px 0">${bioInfo.icon} ${bioInfo.name}</span>
-        <div style="font-size:12px;color:var(--gray)">能力分 ${diag.bioScore||'--'} | 正确率 ${diag.bioRate!=null?diag.bioRate+'%':'--'}</div>
-      </div>`:`<div style="text-align:center;padding:12px;background:#f5f5f5;border-radius:8px">
-        <div style="font-size:13px;color:var(--gray)">生物</div>
-        <div style="font-size:14px;color:#999;margin:6px 0">未诊断</div>
-        <button class="btn btn-sm" onclick="startDiagnostic('bio')" style="font-size:11px;padding:2px 10px;background:#e8f5e9;color:#2e7d32;border:1px solid #a5d6a7">去诊断</button>
-      </div>`}
+      ${renderSubjectLevelCard('geo',diag,{showRate:true})}
+      ${renderSubjectLevelCard('bio',diag,{showRate:true})}
     </div></div>`;
   }
 
@@ -1448,6 +1365,78 @@ function shuffleArray(arr){
   return arr;
 }
 
+function getSubjectLabel(key){
+  return key==='geo'?'地理':'生物';
+}
+function getSubjectKey(label){
+  return label==='地理'?'geo':'bio';
+}
+
+function isAnswerCorrect(question,userAnswer){
+  if(!userAnswer)return false;
+  if(question.type==='multi'){
+    const ua=(Array.isArray(userAnswer)?userAnswer:[userAnswer]).sort();
+    const ca=[...question.answer].sort();
+    return ua.length===ca.length&&ua.every((a,i)=>a===ca[i]);
+  }
+  const ua=Array.isArray(userAnswer)?userAnswer[0]:userAnswer;
+  return ua===question.answer;
+}
+
+function pickQuestionsByDifficulty(pool,count,dist){
+  const simple=shuffleArray([...pool.filter(q=>q.difficulty==='简单')]).slice(0,Math.ceil(count*dist.simple/100));
+  const normal=shuffleArray([...pool.filter(q=>q.difficulty==='一般')]).slice(0,Math.ceil(count*dist.normal/100));
+  const hard=shuffleArray([...pool.filter(q=>q.difficulty==='挑战')]).slice(0,Math.ceil(count*dist.challenge/100));
+  return shuffleArray([...simple,...normal,...hard]).slice(0,count);
+}
+
+function recordAnswer(qid,userAnswer,isCorrect){
+  const data=loadData();
+  data.answerRecords.push({questionId:qid,userAnswer,isCorrect,timestamp:Date.now(),mode:state.quizMode});
+  recordStudyDay();
+  saveData(data);
+  if(state.quizMode==='diagnostic')saveDiagnosticProgress();
+}
+
+function getLevelForSubject(subject){
+  const diag=getDiagnosticData();
+  return diag?(diag[getSubjectKey(subject)]||'intermediate'):'intermediate';
+}
+
+function renderSubjectLevelCard(subjectKey,diag,opts){
+  const label=getSubjectLabel(subjectKey);
+  const showRate=opts&&opts.showRate;
+  const hasLevel=diag&&diag[subjectKey]&&!diag.skipped;
+  if(hasLevel){
+    const info=getLevelInfo(diag[subjectKey]);
+    const scoreText='能力分 '+(diag[subjectKey+'Score']||'--');
+    const rateText=showRate&&diag[subjectKey+'Rate']!=null?' | 正确率 '+diag[subjectKey+'Rate']+'%':'';
+    return `<div style="text-align:center;padding:12px;background:${info.bg};border-radius:8px">
+      ${showRate?'':`<div style="font-size:24px;margin-bottom:4px">${info.icon}</div>`}
+      <div style="font-size:13px;color:var(--gray)">${label}</div>
+      ${showRate?`<span class="level-badge ${info.cls}" style="margin:6px 0">${info.icon} ${info.name}</span>`
+        :`<div style="font-size:15px;font-weight:600;color:${info.color};margin:4px 0">${info.name}</div>`}
+      <div style="font-size:12px;color:var(--gray)">${scoreText}${rateText}</div>
+    </div>`;
+  }
+  const icon=subjectKey==='geo'?'🌍':'🧬';
+  const btnStyle=subjectKey==='geo'?'background:#e3f2fd;color:#1565c0;border:1px solid #90caf9':'background:#e8f5e9;color:#2e7d32;border:1px solid #a5d6a7';
+  const btnSize=showRate?'font-size:11px;padding:2px 10px;':'font-size:12px;padding:4px 12px;';
+  return `<div style="text-align:center;padding:12px;background:#f5f5f5;border-radius:8px;${showRate?'':'display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px'}">
+    ${showRate?'':`<div style="font-size:24px">${icon}</div>`}
+    <div style="font-size:13px;color:var(--gray)">${label}</div>
+    ${showRate?'<div style="font-size:14px;color:#999;margin:6px 0">未诊断</div>':''}
+    <button class="btn btn-sm" onclick="startDiagnostic('${subjectKey}')" style="${btnSize}${btnStyle}">去诊断</button>
+  </div>`;
+}
+
+function renderDiagnosticEntryButtons(){
+  return `<div style="display:flex;gap:8px;justify-content:center">
+    <button class="btn btn-sm" onclick="startDiagnostic('geo')" style="background:#e3f2fd;color:#1565c0;border:1px solid #90caf9">🌍 地理诊断</button>
+    <button class="btn btn-sm" onclick="startDiagnostic('bio')" style="background:#e8f5e9;color:#2e7d32;border:1px solid #a5d6a7">🧬 生物诊断</button>
+  </div>`;
+}
+
 // ===== INIT =====
 function init(){
   // Check if first time - show diagnostic
@@ -1504,7 +1493,7 @@ function renderDiagnosticWelcome(){
   const hasProgress=saved&&saved.questions&&saved.answers;
   const answeredCount=hasProgress?Object.keys(saved.answers).length:0;
   const totalQ=hasProgress?saved.questions.length:30;
-  const subjLabel=hasProgress?(saved.subject||''):'';
+  const subjLabel=hasProgress?getSubjectLabel(saved.subject):'';
   let resumeBtn='';
   if(hasProgress&&answeredCount>0&&answeredCount<totalQ){
     resumeBtn=`<div style="margin-top:16px;padding:12px;background:#e8f5e9;border-radius:10px;border:1px solid var(--success)">
@@ -1553,7 +1542,7 @@ function startDiagnostic(subject){
     renderDiagnosticWelcome();
     return;
   }
-  const subjLabel=subject==='geo'?'地理':'生物';
+  const subjLabel=getSubjectLabel(subject);
   // Check for saved progress
   const data=loadData();
   const saved=data.diagnosticProgress;
@@ -1572,13 +1561,8 @@ function startDiagnostic(subject){
   }
   // Pick 30 questions for this subject, difficulty ratio 4:4:2
   const pool=ALL_QUESTIONS.filter(q=>q.subject===subjLabel);
-  const pickByDiff=(qs,n)=>{
-    const simple=shuffleArray([...qs.filter(q=>q.difficulty==='简单')]).slice(0,Math.ceil(n*0.4));
-    const normal=shuffleArray([...qs.filter(q=>q.difficulty==='一般')]).slice(0,Math.ceil(n*0.4));
-    const hard=shuffleArray([...qs.filter(q=>q.difficulty==='挑战')]).slice(0,Math.floor(n*0.2));
-    return shuffleArray([...simple,...normal,...hard]).slice(0,n);
-  };
-  const questions=pickByDiff(pool,30);
+  const diagDist={simple:40,normal:40,challenge:20};
+  const questions=pickQuestionsByDifficulty(pool,30,diagDist);
   state.quizMode='diagnostic';
   state.quizQuestions=questions;
   state.quizAnswers={};
@@ -1612,23 +1596,15 @@ function clearDiagnosticProgress(){
 function finishDiagnostic(){
   clearDiagnosticProgress();
   const questions=state.quizQuestions;
-  const subjLabel=state.quizDiagnosticSubject==='geo'?'地理':'生物';
   const subjKey=state.quizDiagnosticSubject;
+  const subjLabel=getSubjectLabel(subjKey);
   let correct=0,total=0;
   let simpleOk=0,normalOk=0,hardOk=0;
   let simpleTotal=0,normalTotal=0,hardTotal=0;
   questions.forEach(q=>{
     const ans=state.quizAnswers[q.id];
     if(!ans)return;
-    let isRight=false;
-    if(q.type==='multi'){
-      const ua=(Array.isArray(ans)?ans:[ans]).sort();
-      const ca=[...q.answer].sort();
-      isRight=ua.length===ca.length&&ua.every((a,i)=>a===ca[i]);
-    } else {
-      const ua=Array.isArray(ans)?ans[0]:ans;
-      isRight=ua===q.answer;
-    }
+    const isRight=isAnswerCorrect(q,ans);
     total++;
     if(q.difficulty==='简单')simpleTotal++;
     if(q.difficulty==='一般')normalTotal++;
