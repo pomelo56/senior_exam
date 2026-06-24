@@ -1,0 +1,11 @@
+{
+  "name": "senior-exam",
+  "version": "1.0.0",
+  "description": "福州初中地理生物小中考冲刺提分助手",
+  "scripts": {
+    "test": "jest --verbose --coverage"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0"
+  }
+}
