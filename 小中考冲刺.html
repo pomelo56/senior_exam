@@ -450,13 +450,27 @@ let state = {
 // ===== LOCAL STORAGE =====
 function loadData(){
   try{
-    const d = JSON.parse(localStorage.getItem('studyData'));
-    if(d) return d;
-  }catch(e){}
+    const raw = localStorage.getItem('studyData');
+    if(!raw) return {answerRecords:[],studyDays:[],settings:{dailyGoal:20},checkins:[]};
+    const d = JSON.parse(raw);
+    if(d && typeof d === 'object') return d;
+  }catch(e){
+    console.error('Failed to load study data from localStorage:', e);
+    showToast('数据加载异常，已使用默认数据');
+  }
   return {answerRecords:[],studyDays:[],settings:{dailyGoal:20},checkins:[]};
 }
 function saveData(data){
-  localStorage.setItem('studyData',JSON.stringify(data));
+  try{
+    localStorage.setItem('studyData',JSON.stringify(data));
+  }catch(e){
+    console.error('Failed to save study data to localStorage:', e);
+    if(e.name === 'QuotaExceededError'){
+      showToast('存储空间已满，请清理浏览器数据');
+    } else {
+      showToast('数据保存失败，请检查浏览器设置');
+    }
+  }
 }
 function getToday(){return new Date().toISOString().slice(0,10);}
 function recordStudyDay(){
@@ -468,8 +482,13 @@ function recordStudyDay(){
 
 // ===== NAVIGATION =====
 function switchPage(page){
+  const pageEl = document.getElementById('page-'+page);
+  if(!pageEl){
+    console.error('switchPage: invalid page "'+page+'"');
+    return;
+  }
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
-  document.getElementById('page-'+page).classList.add('active');
+  pageEl.classList.add('active');
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   const navItem=document.querySelector(`.nav-item[data-page="${page}"]`);
   if(navItem)navItem.classList.add('active');
@@ -757,7 +776,19 @@ function startQuiz(mode){
 }
 
 function renderQuizQuestion(){
+  if(!state.quizQuestions||state.quizQuestions.length===0){
+    console.error('renderQuizQuestion: no questions available');
+    return;
+  }
+  if(state.quizIndex<0||state.quizIndex>=state.quizQuestions.length){
+    console.error('renderQuizQuestion: index out of bounds:', state.quizIndex);
+    state.quizIndex=Math.max(0,Math.min(state.quizIndex,state.quizQuestions.length-1));
+  }
   const q=state.quizQuestions[state.quizIndex];
+  if(!q){
+    console.error('renderQuizQuestion: question is undefined at index:', state.quizIndex);
+    return;
+  }
   const total=state.quizQuestions.length;
   const idx=state.quizIndex;
   const answered=state.quizAnswers[q.id];
@@ -815,6 +846,10 @@ function renderQuizQuestion(){
 function selectAnswer(qid,letter){
   if(state.quizAnswers[qid])return;
   const q=state.quizQuestions.find(x=>x.id===qid);
+  if(!q){
+    console.error('selectAnswer: question not found for id:', qid);
+    return;
+  }
   const correctAnswers=q.type==='multi'?q.answer:[q.answer];
   const isCorrect=correctAnswers.includes(letter)&&(correctAnswers.length===1);
   state.quizAnswers[qid]=letter;
@@ -852,6 +887,10 @@ function toggleMultiSelect(qid,letter){
 function confirmMultiSelect(qid){
   if(!state.quizMultiSelected||state.quizMultiSelected.length===0)return;
   const q=state.quizQuestions.find(x=>x.id===qid);
+  if(!q){
+    console.error('confirmMultiSelect: question not found for id:', qid);
+    return;
+  }
   const correctAnswers=q.answer;
   const userAnswers=[...state.quizMultiSelected].sort();
   const correctSorted=[...correctAnswers].sort();
@@ -930,7 +969,7 @@ function finishQuiz(){
     <div class="score" style="color:${gradeColor}">${rate}</div>
     <div class="score-label">正确率 | ${grade}</div>
     <div class="result-stats">
-      <div class="stat-item"><div class="num" style="color:var(--success)">${correct}</div><div class="label">正确</div></div>
+      <div class="stat-item"><div class="num" style="color:var(--success)">${correctCount}</div><div class="label">正确</div></div>
       <div class="stat-item"><div class="num" style="color:var(--danger)">${wrongList.length}</div><div class="label">错误</div></div>
       <div class="stat-item"><div class="num" style="color:var(--gray)">${unanswered}</div><div class="label">未答</div></div>
     </div></div>`;
@@ -1048,6 +1087,11 @@ function startMockExam(type){
 }
 
 function startMockTimer(){
+  if(state.mockTimer){clearInterval(state.mockTimer);state.mockTimer=null;}
+  if(state.mockTimeLeft<=0){
+    showModal('时间到','考试时间已结束，系统将自动交卷。',[{text:'确定',action:()=>{hideModal();finishQuiz();}}]);
+    return;
+  }
   updateTimerDisplay();
   state.mockTimer=setInterval(()=>{
     state.mockTimeLeft--;
@@ -1425,13 +1469,23 @@ function confirmReset(){
 function showModal(title,content,buttons){
   const modal=document.getElementById('modal');
   const mc=document.getElementById('modalContent');
+  if(!modal||!mc){
+    console.error('showModal: modal elements not found in DOM');
+    return;
+  }
   let html=`<h3>${title}</h3><div style="font-size:14px;line-height:1.7;white-space:pre-line">${content}</div><div class="modal-btns">`;
   if(Array.isArray(buttons)){
     buttons.forEach(b=>{
+      if(!b||typeof b.action!=='function'){
+        console.error('showModal: invalid button configuration', b);
+        return;
+      }
       html+=`<button class="btn ${b.cls||'btn-outline'}" style="flex:1" onclick="(${b.action.toString()})()">${b.text}</button>`;
     });
-  } else {
+  } else if(buttons&&typeof buttons.action==='function'){
     html+=`<button class="btn btn-primary" style="flex:1" onclick="(${buttons.action.toString()})()">${buttons.text}</button>`;
+  } else {
+    html+=`<button class="btn btn-primary" style="flex:1" onclick="hideModal()">确定</button>`;
   }
   html+='</div>';
   mc.innerHTML=html;
@@ -1448,18 +1502,36 @@ function shuffleArray(arr){
   return arr;
 }
 
+function showToast(msg){
+  let toast=document.getElementById('appToast');
+  if(!toast){
+    toast=document.createElement('div');
+    toast.id='appToast';
+    toast.style.cssText='position:fixed;top:80px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 20px;border-radius:8px;font-size:14px;z-index:9999;opacity:0;transition:opacity .3s;pointer-events:none;max-width:80%;text-align:center';
+    document.body.appendChild(toast);
+  }
+  toast.textContent=msg;
+  toast.style.opacity='1';
+  clearTimeout(toast._timer);
+  toast._timer=setTimeout(()=>{toast.style.opacity='0';},3000);
+}
+
 // ===== INIT =====
 function init(){
-  // Check if first time - show diagnostic
-  const data=loadData();
-  if(!data.diagnostic){
-    renderDiagnosticWelcome();
-  } else {
-    renderHome();
+  try{
+    const data=loadData();
+    if(!data.diagnostic){
+      renderDiagnosticWelcome();
+    } else {
+      renderHome();
+    }
+    updateCountdown();
+    setInterval(updateCountdown,60000);
+    recordStudyDay();
+  }catch(e){
+    console.error('App initialization failed:', e);
+    showToast('应用初始化失败，请刷新页面重试');
   }
-  updateCountdown();
-  setInterval(updateCountdown,60000);
-  recordStudyDay();
 }
 
 // ===== DIAGNOSTIC SYSTEM =====
